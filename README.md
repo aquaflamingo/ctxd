@@ -88,20 +88,11 @@ ctxd index  # Index your codebase
 
 2. **Configure Claude Code to use ctxd**:
 
-Add the following to your Claude Code MCP settings (`~/.config/claude-code/settings.json`):
+Add as stdio server
 
-```json
-{
-  "mcpServers": {
-    "ctxd": {
-      "command": "ctxd-mcp",
-      "args": ["--project-root", "/path/to/your/project"]
-    }
-  }
-}
+```bash
+claude add mcp --transport stdio ctxd -- ctxd-mcp
 ```
-
-Replace `/path/to/your/project` with the absolute path to your project directory.
 
 3. **Restart Claude Code** to load the MCP server.
 
@@ -110,12 +101,14 @@ Replace `/path/to/your/project` with the absolute path to your project directory
 Once configured, Claude Code will have access to these tools:
 
 #### `ctx_search`
+
 Search for code semantically across your indexed codebase with advanced filtering and hybrid search.
 
 **Parameters:**
+
 - `query` (string, required): Natural language search query
 - `limit` (int, optional): Maximum results to return (default: 10)
-- `file_filter` (string, optional): Glob pattern to filter files (e.g., "*.py", "src/**")
+- `file_filter` (string, optional): Glob pattern to filter files (e.g., "\*.py", "src/\*\*")
 - `branch` (string, optional): Filter by git branch (e.g., "main", "develop")
 - `extensions` (list[string], optional): Filter by file extensions (e.g., [".py", ".js"])
 - `directories` (list[string], optional): Filter by directory prefixes (e.g., ["src/", "lib/"])
@@ -126,6 +119,7 @@ Search for code semantically across your indexed codebase with advanced filterin
 - `deduplicate` (bool, optional): Remove overlapping chunks (default: from config)
 
 **Example usage by Claude:**
+
 ```
 Search for "database connection pooling" in your codebase
 
@@ -135,27 +129,33 @@ Search for "error handling" using hybrid search mode
 ```
 
 #### `ctx_status`
+
 Get statistics about the indexed codebase.
 
 **Returns:**
+
 - Total files and chunks indexed
 - Index size
 - Languages detected
 - Last indexed timestamp
 
 **Example usage by Claude:**
+
 ```
 Show me the status of the code index
 ```
 
 #### `ctx_index`
+
 Trigger indexing of files in the project.
 
 **Parameters:**
+
 - `path` (string, optional): Path to index relative to project root (default: ".")
 - `force` (bool, optional): Force re-indexing of unchanged files (default: false)
 
 **Example usage by Claude:**
+
 ```
 Re-index the src/ directory
 ```
@@ -209,6 +209,7 @@ See [`skills/EXAMPLES.md`](skills/EXAMPLES.md) for detailed before/after compari
 Configuration is stored in `.ctxd/config.toml`. You can customize:
 
 ### Indexer Settings
+
 ```toml
 [indexer]
 exclude_patterns = [
@@ -225,6 +226,7 @@ chunk_overlap = 50
 ```
 
 ### Embeddings Settings
+
 ```toml
 [embeddings]
 model = "all-MiniLM-L6-v2"  # sentence-transformers model
@@ -232,6 +234,7 @@ batch_size = 32
 ```
 
 ### Search Settings
+
 ```toml
 [search]
 default_limit = 10
@@ -253,16 +256,19 @@ recency_weight = 0.1      # Recency boost for tie-breaking (0.0-1.0)
 ### Search Modes Explained
 
 **Vector Mode** (`mode = "vector"`):
+
 - Pure semantic search using embedding similarity
 - Best for conceptual queries like "error handling" or "database connection"
 - May miss exact keyword matches
 
 **FTS Mode** (`mode = "fts"`):
+
 - Full-text keyword search using BM25 ranking
 - Best for exact terms like "authenticate_user" or specific identifiers
 - May miss semantically similar but differently worded code
 
 **Hybrid Mode** (`mode = "hybrid"`, recommended):
+
 - Combines vector and FTS search using Reciprocal Rank Fusion (RRF)
 - Best of both worlds: finds semantically similar code AND exact keyword matches
 - Recommended for most use cases
