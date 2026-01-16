@@ -101,6 +101,25 @@ impl IndexStats {
     }
 }
 
+impl std::fmt::Display for IndexStats {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        writeln!(f, "Indexed {} files ({} chunks)", self.total_files, self.total_chunks)?;
+        writeln!(f, "Total size: {:.2} MB", self.total_size_bytes as f64 / 1024.0 / 1024.0)?;
+
+        if !self.languages.is_empty() {
+            writeln!(f, "\nLanguages:")?;
+            let mut lang_vec: Vec<_> = self.languages.iter().collect();
+            lang_vec.sort_by_key(|(_, count)| std::cmp::Reverse(**count));
+
+            for (lang, count) in lang_vec {
+                writeln!(f, "  {}: {}", lang, count)?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// Result of processing a single file
 #[derive(Debug, Clone)]
 pub struct FileProcessingResult {

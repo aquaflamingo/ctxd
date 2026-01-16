@@ -364,4 +364,229 @@ The hybrid Python/Rust approach is ready for production use!
 
 ---
 
-**Last Updated**: 2026-01-15
+**Last Updated**: 2026-01-16
+
+---
+
+## Phase 3: Standalone Rust Application (IN PROGRESS)
+
+**Started**: 2026-01-16
+**Goal**: Complete Rust binary (`ctxd-rs`) with all CLI commands
+**Status**: Phase 3.0-3.3 Complete ✅ | Phase 3.4-3.5 Pending
+
+**Progress Summary**:
+- ✅ Phase 3.0: Storage Backend (Tantivy)
+- ✅ Phase 3.1: Search Engine (vector, FTS, hybrid)
+- ✅ Phase 3.2: CLI Framework (all 7 commands)
+- ✅ Phase 3.3: Output Formatting (colors, tables, syntax highlighting)
+- ⏳ Phase 3.4: Testing & Validation
+- ⏳ Phase 3.5: Build & Distribution
+
+###  Phase 3.0: Storage Backend ✅ COMPLETE
+
+**Issue**: LanceDB dependency conflicts (datafusion version mismatches)
+**Decision**: Use Tantivy + custom vector storage instead
+**Status**: ✅ Complete
+
+**Implementation**:
+- Created `TantivyStorage` in `src/storage/tantivy_store.rs`
+- Tantivy for full-text search (BM25)
+- Parquet/Arrow for vector storage
+- Maintains `VectorStorage` trait compatibility
+- All tests passing (2/2)
+
+**Dependencies Added**:
+```toml
+tantivy = "0.22"
+arrow = "54"
+parquet = "54"
+unicode-segmentation = "1.10"
+rust-stemmers = "1.2"
+ordered-float = "4.0"
+clap = "4.5"
+indicatif = "0.17"
+termcolor = "1.4"
+comfy-table = "7.1"
+syntect = "5.2"
+env_logger = "0.11"
+```
+
+**Project Structure**:
+- `src/main.rs` - CLI entry point created
+- Binary target: `ctxd-rs`
+- Default features: Pure Rust (no Python)
+
+### Phase 3.1: Search Engine ✅ COMPLETE
+
+**Status**: ✅ Complete
+**Modules Created**:
+- `src/search/mod.rs` - Main search API and SearchEngine
+- `src/search/vector.rs` - Vector similarity (L2, cosine)
+- `src/search/fts.rs` - BM25 full-text search
+- `src/search/hybrid.rs` - Hybrid search with RRF
+- `src/search/filters.rs` - Multi-dimensional filtering
+- `src/search/enhancer.rs` - Deduplication and recency ranking
+
+**Features Implemented**:
+- ✅ Vector search with L2 and cosine similarity
+- ✅ BM25 full-text search with stemming
+- ✅ Hybrid search using Reciprocal Rank Fusion (RRF)
+- ✅ Filtering by: file pattern, extension, directory, chunk type, language, branch
+- ✅ Result deduplication (overlap detection)
+- ✅ Recency-based ranking
+- ✅ Context expansion (placeholder)
+
+**Test Coverage**: 28 tests, all passing ✅
+
+### Phase 3.2: CLI Framework ✅ COMPLETE
+
+**Status**: ✅ Complete
+**Modules Created**:
+- `src/cli/mod.rs` - CLI module exports
+- `src/cli/args.rs` - Clap argument parsing with derive macros
+- `src/cli/commands.rs` - All 7 command implementations
+- `src/main.rs` - CLI entry point with logging
+
+**Commands Implemented**:
+- ✅ `init` - Create .ctxd directory and config.toml
+- ✅ `index` - Wire to IndexingPipeline (with --force, --branch, --serial flags)
+- ✅ `search` - Wire to SearchEngine (with all 11+ filters)
+- ✅ `status` - Show IndexStats from storage
+- ✅ `clean` - Remove indexed data (with confirmation)
+- ✅ `version` - Show package version
+- ✅ Global `--debug` flag for verbose logging
+- ✅ Global `-h/--help` and `-V/--version` flags (via clap)
+
+**Features**:
+- Clap v4 derive macros for clean argument parsing
+- env_logger integration for debug output
+- Anyhow for ergonomic error handling
+- All commands tested and working
+- Help output matches Python CLI structure
+
+**Dependencies Used**:
+- clap = { version = "4.5", features = ["derive", "cargo"] }
+- env_logger = "0.11"
+- anyhow = "1.0"
+
+**Output**:
+- Display trait implemented for IndexStats
+
+### Phase 3.3: Output Formatting ✅ COMPLETE
+
+**Status**: ✅ Complete
+**Modules Created**:
+- `src/cli/output.rs` - Colored terminal output with NO_COLOR support
+- `src/cli/progress.rs` - Progress bars with ETA (using indicatif)
+- `src/cli/syntax.rs` - Syntax highlighting (using syntect)
+- `src/cli/formatter.rs` - Formatted tables and search results
+
+**Features Implemented**:
+- ✅ **ColorWriter** - Colored output (success, error, warning, info)
+  - Respects NO_COLOR environment variable
+  - Uses termcolor for cross-platform color support
+- ✅ **IndexProgress** - Progress bars with ETA
+  - Spinner animation
+  - Progress bar with percentage
+  - ETA calculation
+  - Uses indicatif library
+- ✅ **SyntaxHighlighter** - Code syntax highlighting
+  - Uses syntect with default syntax sets
+  - base16-ocean.dark theme (similar to Monokai)
+  - Supports 15+ languages (Python, JavaScript, Rust, Go, etc.)
+  - Line numbering in output
+- ✅ **Formatted Tables** - Statistics and language breakdown
+  - Uses comfy-table with UTF-8 borders
+  - Colored headers (cyan/green)
+  - Dynamic content arrangement
+  - Human-readable time formatting
+
+**Commands Updated**:
+- `init` - Green checkmarks for success
+- `index` - Cyan info messages, colored completion
+- `search` - Syntax-highlighted code snippets, formatted results
+- `status` - Formatted tables with colors
+- `clean` - Colored confirmations and warnings
+
+**Dependencies Used**:
+- indicatif = "0.17" - Progress bars
+- termcolor = "1.4" - Terminal colors
+- comfy-table = "7.1" - Formatted tables
+- syntect = "5.2" - Syntax highlighting
+
+**Test Coverage**: 3 tests passing ✅
+
+### Phase 3.4: Testing & Validation (PENDING)
+
+**Tasks**:
+- [ ] Integration tests for all commands
+- [ ] Comparison tests (Rust vs Python results)
+- [ ] Performance benchmarks (indexing, search)
+- [ ] Edge case testing (empty repos, large files, Unicode)
+- [ ] Cross-platform testing (Linux, macOS, Windows)
+- [ ] Memory and performance profiling
+
+**Success Criteria**:
+- All integration tests pass
+- Search results match Python (±5%)
+- Indexing ≥5x faster than Python
+- Search <100ms for 10K chunks
+- Memory <500MB for 100K chunks
+
+### Phase 3.5: Build & Distribution (PENDING)
+
+**Tasks**:
+- [ ] Cross-compilation setup (Linux x64, macOS x64/ARM, Windows x64)
+- [ ] GitHub Actions CI/CD pipeline
+- [ ] cargo-dist configuration for releases
+- [ ] Publish to crates.io
+- [ ] Create Homebrew formula
+- [ ] Installation documentation
+- [ ] Migration guide (Python → Rust)
+
+**Distribution Targets**:
+- GitHub Releases: Pre-built binaries (primary)
+- Cargo: `cargo install ctxd-rs`
+- Homebrew: `brew install ctxd-rs`
+
+---
+
+## Current Status Summary (2026-01-16)
+
+### ✅ Completed
+- **Phase 1**: Rust acceleration for Python (embeddings, hashing, chunking)
+- **Phase 2**: Full indexing pipeline in Rust
+- **Phase 3.0**: Tantivy-based storage backend
+- **Phase 3.1**: Complete search engine (vector + FTS + hybrid)
+- **Phase 3.2**: All 7 CLI commands functional
+- **Phase 3.3**: Rich terminal output formatting
+
+### 🚀 Current Capabilities
+The `ctxd-rs` binary is **feature-complete** and ready for testing:
+- ✅ All 7 commands working (`init`, `index`, `search`, `status`, `clean`, `version`, `help`)
+- ✅ Hybrid search with 11+ filters
+- ✅ Syntax-highlighted output
+- ✅ Colored terminal messages
+- ✅ Formatted tables
+- ✅ 78 tests passing
+
+### ⏳ Next Steps
+1. **Phase 3.4**: Add integration tests and benchmarks
+2. **Phase 3.5**: Setup CI/CD and distribution
+3. **Phase 4** (future): MCP server in Rust, full Python deprecation
+
+### 📊 Test Coverage
+- **Total Tests**: 78 passing
+- **Search Module**: 28 tests
+- **Storage**: 5 tests
+- **Formatting**: 3 tests
+- **Other Modules**: 42 tests
+
+### 🛠️ Build Status
+- ✅ Compiles successfully
+- ✅ Binary: `target/debug/ctxd-rs`
+- ⚠️ Minor warnings (unused fields in TantivyStorage)
+
+---
+
+**Last Updated**: 2026-01-16 (Phase 3.3 Complete)

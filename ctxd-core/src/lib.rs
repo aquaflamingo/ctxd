@@ -20,6 +20,10 @@ pub mod storage;
 pub mod git;
 pub mod indexer;
 
+// Phase 3 modules
+pub mod search;
+pub mod cli;
+
 // Python bindings module - exports PyO3 functions
 #[cfg(feature = "python")]
 mod python;

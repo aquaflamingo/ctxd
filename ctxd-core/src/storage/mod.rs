@@ -1,10 +1,16 @@
 //! Storage abstractions for vector database operations
 //!
-//! This module provides a trait-based abstraction over vector storage backends,
-//! currently implemented for LanceDB.
+//! This module provides a trait-based abstraction over vector storage backends.
+//! Current implementations:
+//! - TantivyStorage: Tantivy-based FTS + vector storage (recommended)
+//! - LanceDbStorage: JSON-based fallback (legacy)
 
 pub mod schema;
 pub mod lancedb;
+pub mod tantivy_store;
+
+// Re-export the recommended storage implementation
+pub use tantivy_store::TantivyStorage;
 
 use crate::models::{CodeChunk, IndexStats};
 use crate::error::CtxdResult;
@@ -67,6 +73,15 @@ pub trait VectorStorage: Send + Sync {
     /// This should be called before parallel operations to ensure
     /// the table exists and is properly initialized.
     fn ensure_initialized(&mut self) -> CtxdResult<()>;
+
+    /// Get all chunks from storage
+    ///
+    /// This is used for search operations. Implementations should
+    /// return all indexed chunks.
+    ///
+    /// # Returns
+    /// * `CtxdResult<Vec<CodeChunk>>` - All chunks in storage
+    fn get_all_chunks(&self) -> CtxdResult<Vec<CodeChunk>>;
 }
 
 #[cfg(test)]
@@ -124,6 +139,10 @@ mod tests {
 
         fn ensure_initialized(&mut self) -> CtxdResult<()> {
             Ok(())
+        }
+
+        fn get_all_chunks(&self) -> CtxdResult<Vec<CodeChunk>> {
+            Ok(self.chunks.clone())
         }
     }
 

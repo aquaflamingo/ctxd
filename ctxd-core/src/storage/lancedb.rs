@@ -190,6 +190,11 @@ impl VectorStorage for LanceDbStorage {
 
         Ok(())
     }
+
+    fn get_all_chunks(&self) -> CtxdResult<Vec<CodeChunk>> {
+        let chunks = self.chunks.read().unwrap();
+        Ok(chunks.clone())
+    }
 }
 
 #[cfg(test)]
