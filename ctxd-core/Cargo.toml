@@ -34,6 +34,17 @@ pyo3 = { version = "0.22", features = ["extension-module"], optional = true }
 anyhow = "1.0"
 thiserror = "1.0"
 
+# NEW Phase 2 dependencies
+# NOTE: LanceDB integration temporarily using simplified impl due to dependency conflicts
+# lancedb = "0.10"                # LanceDB Rust bindings (has dependency conflicts)
+# arrow = "52.0"                  # Apache Arrow for LanceDB (disabled for now)
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"                 # JSON serialization for simplified storage
+toml = "0.8"                       # TOML configuration parsing
+ignore = "0.4"                     # Gitignore support
+glob-match = "0.2"                 # Glob pattern matching
+num_cpus = "1.16"                  # CPU count for default worker configuration
+
 [dev-dependencies]
 criterion = "0.5"
 tempfile = "3.8"

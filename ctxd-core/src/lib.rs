@@ -7,9 +7,18 @@
 //!
 //! Python bindings are provided via PyO3.
 
+// Phase 1 modules
 pub mod embeddings;
 pub mod hasher;
 pub mod chunker;
+
+// Phase 2 modules
+pub mod error;
+pub mod models;
+pub mod config;
+pub mod storage;
+pub mod git;
+pub mod indexer;
 
 // Python bindings module - exports PyO3 functions
 #[cfg(feature = "python")]
@@ -19,6 +28,10 @@ mod python;
 pub use embeddings::EmbeddingModel;
 pub use hasher::FileHasher;
 pub use chunker::TreeSitterChunker;
+pub use error::{CtxdError, CtxdResult};
+pub use models::{CodeChunk, IndexStats, ChunkMetadata};
+pub use config::Config;
+pub use indexer::IndexingPipeline;
 
 #[cfg(test)]
 mod tests {

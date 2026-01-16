@@ -10,6 +10,12 @@ use pyo3::exceptions::PyValueError;
 use crate::embeddings::EmbeddingModel as RustEmbeddingModel;
 use crate::hasher::FileHasher as RustFileHasher;
 use crate::chunker::{TreeSitterChunker as RustTreeSitterChunker, SupportedLanguage, CodeChunk as RustCodeChunk};
+use crate::config::Config;
+use crate::storage::lancedb::LanceDbStorage;
+use crate::indexer::{IndexingPipeline, ProgressReporter};
+
+use std::path::PathBuf;
+use std::sync::Arc;
 
 /// Python wrapper for EmbeddingModel
 #[pyclass(name = "RustEmbeddings")]
@@ -213,6 +219,133 @@ impl PyTreeSitterChunker {
     }
 }
 
+/// Python wrapper for the full indexing pipeline
+#[pyclass(name = "RustIndexer")]
+struct PyIndexingPipeline {
+    config_path: Option<PathBuf>,
+    db_path: PathBuf,
+    model_path: PathBuf,
+    pipeline: Option<IndexingPipeline>,
+}
+
+#[pymethods]
+impl PyIndexingPipeline {
+    /// Create a new indexer
+    ///
+    /// Args:
+    ///     config_path: Path to TOML configuration file (optional)
+    ///     db_path: Path to LanceDB storage directory
+    ///     model_path: Path to the ONNX embedding model
+    #[new]
+    fn new(config_path: Option<String>, db_path: String, model_path: String) -> Self {
+        Self {
+            config_path: config_path.map(PathBuf::from),
+            db_path: PathBuf::from(db_path),
+            model_path: PathBuf::from(model_path),
+            pipeline: None,
+        }
+    }
+
+    /// Initialize the pipeline (lazy initialization)
+    fn initialize(&mut self) -> PyResult<()> {
+        if self.pipeline.is_some() {
+            return Ok(()); // Already initialized
+        }
+
+        // Load configuration
+        let config = if let Some(ref config_path) = self.config_path {
+            Config::from_file(config_path)
+                .map_err(|e| PyValueError::new_err(format!("Failed to load config: {}", e)))?
+        } else {
+            Config::default()
+        };
+
+        // Create storage
+        let storage = Box::new(
+            LanceDbStorage::new(&self.db_path, "code_chunks")
+                .map_err(|e| PyValueError::new_err(format!("Failed to create storage: {}", e)))?
+        );
+
+        // Load embedding model
+        let embeddings = RustEmbeddingModel::new(self.model_path.to_str().unwrap())
+            .map_err(|e| PyValueError::new_err(format!("Failed to load embeddings: {}", e)))?;
+
+        // Create pipeline
+        let pipeline = IndexingPipeline::new(config, storage, embeddings);
+
+        self.pipeline = Some(pipeline);
+        Ok(())
+    }
+
+    /// Index a path
+    ///
+    /// Args:
+    ///     path: Path to index (file or directory)
+    ///     force: Force reindexing even if files haven't changed
+    ///     branch: Git branch name (optional, auto-detected)
+    ///     progress_callback: Optional Python callback function for progress updates
+    ///
+    /// Returns:
+    ///     Dictionary with indexing stats:
+    ///     - total_files: Number of files indexed
+    ///     - total_chunks: Number of chunks created
+    ///     - total_size_bytes: Total size of indexed content
+    ///     - languages: Dictionary of language -> chunk count
+    fn index_path(
+        &mut self,
+        path: String,
+        force: bool,
+        branch: Option<String>,
+        progress_callback: Option<PyObject>,
+    ) -> PyResult<pyo3::Py<pyo3::types::PyDict>> {
+        // Ensure initialized
+        if self.pipeline.is_none() {
+            self.initialize()?;
+        }
+
+        let pipeline = self.pipeline.as_mut().unwrap();
+
+        // Set up progress reporter if callback provided
+        if let Some(callback) = progress_callback {
+            // We need to know total files first - do a quick discovery
+            let config = Config::default(); // Use same config
+            let discovery = crate::indexer::FileDiscovery::new(config);
+            let files = discovery.discover_files(&path)
+                .map_err(|e| PyValueError::new_err(format!("File discovery failed: {}", e)))?;
+
+            let mut reporter = ProgressReporter::new(files.len());
+            reporter.set_callback(callback);
+            pipeline.set_progress_reporter(reporter);
+        }
+
+        // Run indexing
+        let stats = pipeline
+            .index_path(&path, force, branch)
+            .map_err(|e| PyValueError::new_err(format!("Indexing failed: {}", e)))?;
+
+        // Convert stats to Python dict
+        Python::with_gil(|py| {
+            let dict = pyo3::types::PyDict::new_bound(py);
+            dict.set_item("total_files", stats.total_files)?;
+            dict.set_item("total_chunks", stats.total_chunks)?;
+            dict.set_item("total_size_bytes", stats.total_size_bytes)?;
+
+            // Convert languages HashMap to dict
+            let lang_dict = pyo3::types::PyDict::new_bound(py);
+            for (lang, count) in stats.languages {
+                lang_dict.set_item(lang, count)?;
+            }
+            dict.set_item("languages", lang_dict)?;
+
+            if let Some(last_indexed) = stats.last_indexed {
+                dict.set_item("last_indexed", last_indexed)?;
+            }
+
+            Ok(dict.unbind())
+        })
+    }
+}
+
 /// Python module definition
 #[pymodule]
 fn ctxd_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -221,5 +354,6 @@ fn ctxd_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyTreeSitterChunker>()?;
     m.add_class::<PyCodeChunk>()?;
     m.add_class::<PyChunkMetadata>()?;
+    m.add_class::<PyIndexingPipeline>()?;
     Ok(())
 }

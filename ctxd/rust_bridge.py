@@ -16,13 +16,20 @@ _RUST_AVAILABLE = False
 _RustFileHasher = None
 _RustTreeSitterChunker = None
 _RustEmbeddings = None
+_RustIndexer = None
 
 try:
-    from ctxd_core import RustFileHasher, RustTreeSitterChunker, RustEmbeddings  # type: ignore
+    from ctxd_core import (  # type: ignore
+        RustFileHasher,
+        RustTreeSitterChunker,
+        RustEmbeddings,
+        RustIndexer,
+    )
     _RUST_AVAILABLE = True
     _RustFileHasher = RustFileHasher
     _RustTreeSitterChunker = RustTreeSitterChunker
     _RustEmbeddings = RustEmbeddings
+    _RustIndexer = RustIndexer
     logger.info("Rust accelerated modules loaded successfully")
 except ImportError as e:
     logger.debug(f"Rust modules not available: {e}. Using Python implementations.")
@@ -46,6 +53,11 @@ def get_rust_chunker() -> Optional[type]:
 def get_rust_embeddings() -> Optional[type]:
     """Get RustEmbeddings if available."""
     return _RustEmbeddings
+
+
+def get_rust_indexer() -> Optional[type]:
+    """Get RustIndexer if available."""
+    return _RustIndexer
 
 
 class RustAccelerated:
