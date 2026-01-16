@@ -1,0 +1,47 @@
+[package]
+name = "ctxd-core"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "ctxd_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# ONNX Runtime for embeddings
+# Using tract for pure-Rust ONNX inference
+tract-onnx = "0.21"
+ndarray = "0.15"
+tokenizers = "0.15"
+
+# Tree-sitter for code parsing
+tree-sitter = "0.22"
+tree-sitter-python = "0.21"
+tree-sitter-javascript = "0.21"
+tree-sitter-typescript = "0.21"
+tree-sitter-go = "0.21"
+
+# Hashing
+sha2 = "0.10"
+
+# Parallel processing
+rayon = "1.10"
+
+# PyO3 for Python bindings
+pyo3 = { version = "0.22", features = ["extension-module"], optional = true }
+
+# Additional utilities
+anyhow = "1.0"
+thiserror = "1.0"
+
+[dev-dependencies]
+criterion = "0.5"
+tempfile = "3.8"
+
+[features]
+default = ["python"]
+python = ["dep:pyo3"]
+
+[[bench]]
+name = "benchmarks"
+harness = false
