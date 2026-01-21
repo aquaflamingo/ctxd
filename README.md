@@ -23,25 +23,32 @@
 ```bash
 # Clone the repository
 git clone <repository-url>
-cd ctxd/ctxd-core
+cd ctxd
 
-# Build release binary
+# Build release binary (pure Rust, no Python required)
 cargo build --release
 
-# Binary will be at: target/release/ctxd
+# Binary will be at: ctxd-core/target/release/ctxd
 ```
 
-### ONNX Model Setup
+### ONNX Model Setup (Optional - Python only for one-time conversion)
 
-Before first use, export the embedding model to ONNX format:
+The runtime is **pure Rust** with no Python dependencies. Python is only needed if you want to convert ML models to ONNX format yourself.
 
+**Option 1: Use pre-converted models (recommended)**
+- Download pre-converted ONNX models from releases
+- No Python installation needed
+
+**Option 2: Convert models yourself (requires Python)**
 ```bash
-# Install Python dependencies (one-time)
+# Install Python dependencies (one-time only)
 pip install sentence-transformers transformers torch
 
-# Export model
+# Export model to ONNX format
 python ctxd-core/tools/export_model_to_onnx.py
 ```
+
+After conversion, the Python dependencies can be removed - the Rust runtime loads ONNX models directly.
 
 ## Quick Start
 
