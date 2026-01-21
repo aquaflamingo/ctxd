@@ -1,4 +1,4 @@
-//! Integration tests for ctxd-rs CLI commands
+//! Integration tests for ctxd CLI commands
 //!
 //! These tests verify that all CLI commands work correctly in realistic scenarios.
 
@@ -13,7 +13,7 @@ fn get_binary_path() -> PathBuf {
     let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     path.push("target");
     path.push("debug");
-    path.push("ctxd-rs");
+    path.push("ctxd");
     path
 }
 
@@ -147,7 +147,7 @@ fn test_version_command() {
 
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("ctxd-rs version"));
+    assert!(stdout.contains("ctxd version"));
 }
 
 #[test]
@@ -160,7 +160,7 @@ fn test_help_command() {
 
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("ctxd-rs"));
+    assert!(stdout.contains("ctxd"));
     assert!(stdout.contains("Commands:"));
     assert!(stdout.contains("init"));
     assert!(stdout.contains("index"));

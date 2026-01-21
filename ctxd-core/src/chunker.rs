@@ -47,6 +47,22 @@ impl SupportedLanguage {
                     name: (identifier) @name) @definition
                 (method_definition
                     name: (property_identifier) @name) @definition
+                (lexical_declaration
+                    (variable_declarator
+                        name: (identifier) @name
+                        value: (arrow_function)) @definition)
+                (lexical_declaration
+                    (variable_declarator
+                        name: (identifier) @name
+                        value: (function_expression)) @definition)
+                (variable_declaration
+                    (variable_declarator
+                        name: (identifier) @name
+                        value: (arrow_function)) @definition)
+                (variable_declaration
+                    (variable_declarator
+                        name: (identifier) @name
+                        value: (function_expression)) @definition)
                 "#
             }
             Self::TypeScript => {
@@ -59,6 +75,24 @@ impl SupportedLanguage {
                     name: (property_identifier) @name) @definition
                 (interface_declaration
                     name: (type_identifier) @name) @definition
+                (type_alias_declaration
+                    name: (type_identifier) @name) @definition
+                (lexical_declaration
+                    (variable_declarator
+                        name: (identifier) @name
+                        value: (arrow_function)) @definition)
+                (lexical_declaration
+                    (variable_declarator
+                        name: (identifier) @name
+                        value: (function_expression)) @definition)
+                (variable_declaration
+                    (variable_declarator
+                        name: (identifier) @name
+                        value: (arrow_function)) @definition)
+                (variable_declaration
+                    (variable_declarator
+                        name: (identifier) @name
+                        value: (function_expression)) @definition)
                 "#
             }
             Self::Go => {
@@ -172,20 +206,29 @@ impl TreeSitterChunker {
     /// let chunks = chunker.chunk(code, "example.py").unwrap();
     /// assert_eq!(chunks.len(), 2);
     /// ```
-    pub fn chunk(&mut self, content: &str, _path: &str) -> Result<Vec<CodeChunk>> {
+    pub fn chunk(&mut self, content: &str, path: &str) -> Result<Vec<CodeChunk>> {
         if content.trim().is_empty() {
             return Ok(Vec::new());
         }
 
         let line_count = content.lines().count();
 
-        // Parse the code
-        let tree = self
-            .parser
-            .parse(content, None)
-            .context("Failed to parse code")?;
+        // Parse the code - with fallback on error
+        let tree = match self.parser.parse(content, None) {
+            Some(t) => t,
+            None => {
+                eprintln!("Tree-sitter parsing failed for {}, using fallback chunker", path);
+                return self.fallback_chunk(content, path);
+            }
+        };
 
         let root_node = tree.root_node();
+
+        // Check for parse errors - if tree has errors, use fallback
+        if root_node.has_error() {
+            eprintln!("Parse errors detected in {}, using fallback chunker", path);
+            return self.fallback_chunk(content, path);
+        }
 
         // If file is small, return as single chunk
         if line_count < self.small_file_threshold {
@@ -233,7 +276,8 @@ impl TreeSitterChunker {
                     "function_definition" | "function_declaration" | "method_definition" | "method_declaration" => "function",
                     "class_definition" | "class_declaration" => "class",
                     "interface_declaration" => "interface",
-                    "type_spec" => "type",
+                    "type_spec" | "type_alias_declaration" => "type",
+                    "variable_declarator" | "lexical_declaration" | "variable_declaration" => "function", // For arrow/function expressions
                     _ => "block",
                 };
 
@@ -263,6 +307,27 @@ impl TreeSitterChunker {
         }
 
         Ok(chunks)
+    }
+
+    /// Fallback chunking when tree-sitter parsing fails
+    ///
+    /// Uses a simple line-based chunker as a fallback.
+    ///
+    /// # Arguments
+    /// * `content` - The source code to chunk
+    /// * `path` - File path for logging
+    ///
+    /// # Returns
+    /// Vector of code chunks
+    fn fallback_chunk(&self, content: &str, path: &str) -> Result<Vec<CodeChunk>> {
+        use crate::fallback_chunker::FallbackChunker;
+
+        let fallback = FallbackChunker::new(
+            self.max_chunk_size,
+            self.max_chunk_size / 10, // 10% overlap
+        );
+
+        fallback.chunk(content, path)
     }
 
     /// Chunk multiple files in parallel
@@ -346,6 +411,232 @@ class Greeter:
         let chunks = chunker.chunk("", "test.py")?;
 
         assert_eq!(chunks.len(), 0);
+
+        Ok(())
+    }
+
+    // JavaScript Tests
+    #[test]
+    fn test_chunk_javascript_functions() -> Result<()> {
+        let mut chunker = TreeSitterChunker::new(SupportedLanguage::JavaScript, 5, 500)?;
+
+        let code = r#"
+function hello() {
+    console.log("Hello");
+}
+
+function world() {
+    return "World";
+}
+
+class MyClass {
+    greet() {
+        console.log("Hi");
+    }
+}
+"#;
+
+        let chunks = chunker.chunk(code, "test.js")?;
+
+        // Should extract: hello, world, MyClass
+        assert!(chunks.len() >= 3, "Expected at least 3 chunks, got {}", chunks.len());
+
+        // Check chunk types
+        let chunk_types: Vec<_> = chunks.iter().map(|c| c.metadata.chunk_type.as_str()).collect();
+        assert!(chunk_types.contains(&"function"));
+        assert!(chunk_types.contains(&"class"));
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_chunk_javascript_arrow_functions() -> Result<()> {
+        let mut chunker = TreeSitterChunker::new(SupportedLanguage::JavaScript, 5, 500)?;
+
+        let code = r#"
+const add = (a, b) => {
+    return a + b;
+};
+
+const multiply = (a, b) => a * b;
+
+let greet = function(name) {
+    return `Hello ${name}`;
+};
+"#;
+
+        let chunks = chunker.chunk(code, "test.js")?;
+
+        // Should extract: add, multiply, greet
+        assert!(chunks.len() >= 3, "Expected at least 3 chunks, got {}", chunks.len());
+
+        // All should be recognized as functions
+        for chunk in &chunks {
+            assert_eq!(chunk.metadata.chunk_type, "function");
+        }
+
+        // Check names
+        let names: Vec<_> = chunks.iter().filter_map(|c| c.metadata.name.as_ref()).collect();
+        assert!(names.iter().any(|n| n.contains("add")));
+        assert!(names.iter().any(|n| n.contains("multiply")));
+        assert!(names.iter().any(|n| n.contains("greet")));
+
+        Ok(())
+    }
+
+    // TypeScript Tests
+    #[test]
+    fn test_chunk_typescript_interfaces() -> Result<()> {
+        let mut chunker = TreeSitterChunker::new(SupportedLanguage::TypeScript, 5, 500)?;
+
+        let code = r#"
+interface User {
+    name: string;
+    age: number;
+}
+
+type Point = {
+    x: number;
+    y: number;
+};
+
+class UserService {
+    getUser(): User {
+        return { name: "Alice", age: 30 };
+    }
+}
+"#;
+
+        let chunks = chunker.chunk(code, "test.ts")?;
+
+        // Should extract: User interface, Point type, UserService class
+        assert!(chunks.len() >= 3, "Expected at least 3 chunks, got {}", chunks.len());
+
+        // Check for interface and type chunks
+        let chunk_types: Vec<_> = chunks.iter().map(|c| c.metadata.chunk_type.as_str()).collect();
+        assert!(chunk_types.contains(&"interface"));
+        assert!(chunk_types.contains(&"type"));
+        assert!(chunk_types.contains(&"class"));
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_chunk_typescript_functions() -> Result<()> {
+        let mut chunker = TreeSitterChunker::new(SupportedLanguage::TypeScript, 5, 500)?;
+
+        let code = r#"
+function add(a: number, b: number): number {
+    return a + b;
+}
+
+const multiply = (a: number, b: number): number => {
+    return a * b;
+};
+"#;
+
+        let chunks = chunker.chunk(code, "test.ts")?;
+
+        // Should extract: add, multiply
+        assert!(chunks.len() >= 2, "Expected at least 2 chunks, got {}", chunks.len());
+
+        Ok(())
+    }
+
+    // Go Tests
+    #[test]
+    fn test_chunk_go_functions() -> Result<()> {
+        let mut chunker = TreeSitterChunker::new(SupportedLanguage::Go, 5, 500)?;
+
+        let code = r#"
+package main
+
+func hello() {
+    fmt.Println("Hello")
+}
+
+func add(a, b int) int {
+    return a + b
+}
+
+type User struct {
+    Name string
+    Age  int
+}
+"#;
+
+        let chunks = chunker.chunk(code, "test.go")?;
+
+        // Should extract: hello, add, User
+        assert!(chunks.len() >= 3, "Expected at least 3 chunks, got {}", chunks.len());
+
+        // Check for function and type chunks
+        let chunk_types: Vec<_> = chunks.iter().map(|c| c.metadata.chunk_type.as_str()).collect();
+        assert!(chunk_types.contains(&"function"));
+        assert!(chunk_types.contains(&"type"));
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_chunk_go_methods() -> Result<()> {
+        let mut chunker = TreeSitterChunker::new(SupportedLanguage::Go, 5, 500)?;
+
+        let code = r#"
+package main
+
+type Point struct {
+    X, Y int
+}
+
+func (p *Point) Move(dx, dy int) {
+    p.X += dx
+    p.Y += dy
+}
+
+func (p Point) String() string {
+    return fmt.Sprintf("(%d, %d)", p.X, p.Y)
+}
+"#;
+
+        let chunks = chunker.chunk(code, "test.go")?;
+
+        // Should extract: Point, Move, String
+        assert!(chunks.len() >= 3, "Expected at least 3 chunks, got {}", chunks.len());
+
+        // Check for methods
+        let names: Vec<_> = chunks.iter().filter_map(|c| c.metadata.name.as_ref()).collect();
+        assert!(names.iter().any(|n| n.contains("Move")));
+        assert!(names.iter().any(|n| n.contains("String")));
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_chunk_go_interfaces() -> Result<()> {
+        let mut chunker = TreeSitterChunker::new(SupportedLanguage::Go, 5, 500)?;
+
+        let code = r#"
+package main
+
+type Reader interface {
+    Read(p []byte) (n int, err error)
+}
+
+type Writer interface {
+    Write(p []byte) (n int, err error)
+}
+"#;
+
+        let chunks = chunker.chunk(code, "test.go")?;
+
+        // Should extract: Reader, Writer
+        assert!(chunks.len() >= 2, "Expected at least 2 chunks, got {}", chunks.len());
+
+        // Both should be type chunks
+        for chunk in &chunks {
+            assert_eq!(chunk.metadata.chunk_type, "type");
+        }
 
         Ok(())
     }

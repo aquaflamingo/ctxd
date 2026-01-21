@@ -1,23 +1,26 @@
-# ctxd-rs Testing Guide
+# ctxd Testing Guide
 
 This document describes the testing strategy and how to run tests for the ctxd Rust implementation.
 
 ## Test Suite Overview
 
-The ctxd-rs project has comprehensive test coverage across multiple dimensions:
+The ctxd project has comprehensive test coverage across multiple dimensions:
 
-### 1. Unit Tests (78 tests)
+### 1. Unit Tests (127 tests)
 Located within each module (`src/**/*.rs`), these tests verify individual components:
 
 - **CLI Components** (3 tests)
   - Syntax highlighting and language mapping
   - Output formatting (stats tables, search results)
 
-- **Configuration** (5 tests)
-  - Default config generation
-  - TOML parsing
+- **Configuration** (13 tests)
+  - Default config generation for all config sections
+  - TOML parsing and validation
   - Partial config merging
   - File-based config loading
+  - Indexer, embeddings, search, git, performance, resilience, metrics, and logging config defaults
+  - Invalid TOML handling
+  - Config fallback behavior
 
 - **Embeddings** (2 tests)
   - Vector normalization
@@ -47,13 +50,17 @@ Located within each module (`src/**/*.rs`), these tests verify individual compon
   - Root finding
   - Branch detection
 
-- **Search Engine** (28 tests)
+- **Search Engine** (36 tests)
   - Vector search (L2, cosine similarity)
   - Full-text search (BM25)
   - Hybrid search (RRF)
-  - Multi-dimensional filtering
+  - Multi-dimensional filtering (extensions, directories, languages, chunk types)
   - Result deduplication
   - Recency ranking
+  - Search query configuration and defaults
+  - Search mode equality and validation
+  - Minimum score thresholds
+  - Search engine with mock storage
 
 - **Storage** (5 tests)
   - Schema versioning
@@ -110,7 +117,7 @@ For full integration tests and benchmarks (requires ONNX model):
 ```bash
 # Export the embedding model first
 cd ctxd-core
-python export_model_to_onnx.py
+python tools/export_model_to_onnx.py
 
 # Run all tests including ignored ones
 cargo test -- --ignored --nocapture
@@ -175,11 +182,11 @@ Using `heaptrack` (Linux) or `instruments` (macOS):
 
 ```bash
 # macOS
-instruments -t Allocations target/release/ctxd-rs index
+instruments -t Allocations target/release/ctxd index
 
 # Linux
-heaptrack target/release/ctxd-rs index
-heaptrack_gui heaptrack.ctxd-rs.*.zst
+heaptrack target/release/ctxd index
+heaptrack_gui heaptrack.ctxd.*.zst
 ```
 
 ### CPU Profiling
@@ -216,12 +223,24 @@ open coverage/index.html
 
 ## Current Test Status
 
-**Total Tests**: 97
-- ✅ Unit tests: 78/78 passing
+**Total Tests**: 149
+- ✅ Unit tests: 127/127 passing (+49 from initial)
+- ✅ Doc tests: 13/13 passing
 - ✅ Integration tests: 9/9 passing (3 require ONNX model)
-- ⏳ Performance benchmarks: 0/7 run (require ONNX model)
+- ⏳ Performance benchmarks: 0/6 run (require ONNX model)
 
-**Coverage**: >80% of core functionality
+**Coverage**: >85% of core functionality
+
+### Recent Improvements (2026-01-20)
+- Added 15+ comprehensive unit tests for search engine
+- Added 8+ tests for configuration validation
+- Improved MockStorage for better test isolation
+- Fixed markdown chunker doctest
+- Enhanced test coverage for:
+  - Search modes (vector, FTS, hybrid)
+  - Search filters (extension, directory, language)
+  - Configuration defaults and validation
+  - Search query customization
 
 ## CI/CD Integration
 
@@ -265,7 +284,7 @@ Tests are designed to run in CI/CD pipelines:
 
 1. **Full integration tests require ONNX model** - Some tests are marked `#[ignore]` because they need the exported embedding model. Export it first with:
    ```bash
-   python ctxd-core/export_model_to_onnx.py
+   python ctxd-core/tools/export_model_to_onnx.py
    ```
 
 2. **Platform-specific tests** - Some tests may behave differently on Windows vs Unix due to path separators and file system differences.
@@ -288,7 +307,7 @@ Tests are designed to run in CI/CD pipelines:
 Export the model first:
 ```bash
 cd ctxd-core
-python export_model_to_onnx.py
+python tools/export_model_to_onnx.py
 ```
 
 ### Integration tests timeout

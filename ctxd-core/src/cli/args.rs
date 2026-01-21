@@ -3,9 +3,9 @@
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
-/// ctxd-rs - Local-first semantic code search for AI coding assistants
+/// ctxd - Local-first semantic code search for AI coding assistants
 #[derive(Parser, Debug)]
-#[command(name = "ctxd-rs")]
+#[command(name = "ctxd")]
 #[command(version, about, long_about = None)]
 pub struct Cli {
     /// Enable debug logging
@@ -103,6 +103,9 @@ pub enum Commands {
         #[arg(short, long)]
         yes: bool,
     },
+
+    /// Check system health and configuration
+    Health,
 
     /// Show ctxd version
     Version,

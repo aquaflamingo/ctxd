@@ -1,4 +1,4 @@
-//! ctxd-rs CLI entry point
+//! ctxd CLI entry point
 
 use clap::Parser;
 use env_logger::Env;

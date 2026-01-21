@@ -23,6 +23,15 @@ pub struct Config {
 
     #[serde(default)]
     pub performance: PerformanceConfig,
+
+    #[serde(default)]
+    pub resilience: ResilienceConfig,
+
+    #[serde(default)]
+    pub metrics: MetricsConfig,
+
+    #[serde(default)]
+    pub logging: LoggingConfig,
 }
 
 /// Indexer configuration
@@ -115,6 +124,51 @@ pub struct PerformanceConfig {
 
     #[serde(default = "default_true")]
     pub batch_embedding: bool,
+
+    #[serde(default = "default_true")]
+    pub query_cache_enabled: bool,
+
+    #[serde(default = "default_cache_size")]
+    pub query_cache_size: usize,
+}
+
+/// Resilience configuration (Phase 6)
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct ResilienceConfig {
+    #[serde(default = "default_max_retries")]
+    pub max_retries: usize,
+
+    #[serde(default = "default_retry_delay_ms")]
+    pub retry_delay_ms: u64,
+
+    #[serde(default = "default_retry_backoff")]
+    pub retry_backoff: f32,
+
+    #[serde(default = "default_true")]
+    pub fallback_chunker_enabled: bool,
+}
+
+/// Metrics configuration (Phase 6)
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct MetricsConfig {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+
+    #[serde(default = "default_metrics_path")]
+    pub output_file: String,
+}
+
+/// Logging configuration (Phase 6)
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct LoggingConfig {
+    #[serde(default = "default_log_level")]
+    pub level: String,
+
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+
+    #[serde(default = "default_false")]
+    pub json_format: bool,
 }
 
 // Default value functions for serde
@@ -199,6 +253,30 @@ fn default_false() -> bool {
     false
 }
 
+fn default_cache_size() -> usize {
+    100
+}
+
+fn default_max_retries() -> usize {
+    3
+}
+
+fn default_retry_delay_ms() -> u64 {
+    500
+}
+
+fn default_retry_backoff() -> f32 {
+    2.0
+}
+
+fn default_metrics_path() -> String {
+    ".ctxd/metrics.json".to_string()
+}
+
+fn default_log_level() -> String {
+    "INFO".to_string()
+}
+
 // Implementations
 
 impl Default for IndexerConfig {
@@ -256,6 +334,38 @@ impl Default for PerformanceConfig {
             max_workers: default_max_workers(),
             parallel_enabled: true,
             batch_embedding: true,
+            query_cache_enabled: true,
+            query_cache_size: default_cache_size(),
+        }
+    }
+}
+
+impl Default for ResilienceConfig {
+    fn default() -> Self {
+        Self {
+            max_retries: default_max_retries(),
+            retry_delay_ms: default_retry_delay_ms(),
+            retry_backoff: default_retry_backoff(),
+            fallback_chunker_enabled: true,
+        }
+    }
+}
+
+impl Default for MetricsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            output_file: default_metrics_path(),
+        }
+    }
+}
+
+impl Default for LoggingConfig {
+    fn default() -> Self {
+        Self {
+            level: default_log_level(),
+            enabled: true,
+            json_format: false,
         }
     }
 }
@@ -268,6 +378,9 @@ impl Default for Config {
             search: SearchConfig::default(),
             git: GitConfig::default(),
             performance: PerformanceConfig::default(),
+            resilience: ResilienceConfig::default(),
+            metrics: MetricsConfig::default(),
+            logging: LoggingConfig::default(),
         }
     }
 }
@@ -307,6 +420,7 @@ impl Config {
 mod tests {
     use super::*;
     use tempfile::TempDir;
+    use std::fs;
 
     #[test]
     fn test_default_config() {
@@ -374,5 +488,109 @@ model = "custom-model"
         // Non-existent file should return defaults
         let config = Config::from_file_or_default("/nonexistent/config.toml");
         assert_eq!(config.embeddings.model, "all-MiniLM-L6-v2");
+    }
+
+    #[test]
+    fn test_config_defaults() {
+        let config = Config::default();
+
+        // Indexer defaults
+        assert_eq!(config.indexer.max_file_size, 1048576);
+        assert_eq!(config.indexer.max_chunk_size, 500);
+        assert_eq!(config.indexer.chunk_overlap, 50);
+        assert!(!config.indexer.exclude.is_empty());
+
+        // Embeddings defaults
+        assert_eq!(config.embeddings.model, "all-MiniLM-L6-v2");
+        assert_eq!(config.embeddings.batch_size, 32);
+
+        // Search defaults
+        assert_eq!(config.search.default_limit, 10);
+        assert_eq!(config.search.min_score, 0.3);
+        assert_eq!(config.search.mode, "hybrid");
+        assert_eq!(config.search.fts_weight, 0.5);
+        assert!(config.search.deduplicate);
+
+        // Git defaults
+        assert!(config.git.enabled);
+        assert!(config.git.cleanup_deleted);
+
+        // Performance defaults
+        assert!(config.performance.parallel_enabled);
+        assert!(config.performance.batch_embedding);
+    }
+
+    #[test]
+    fn test_indexer_config_exclude_patterns() {
+        let config = IndexerConfig::default();
+
+        // Verify common exclusions are present
+        assert!(config.exclude.contains(&"node_modules".to_string()));
+        assert!(config.exclude.contains(&".git".to_string()));
+        assert!(config.exclude.contains(&"__pycache__".to_string()));
+        assert!(config.exclude.contains(&"*.pyc".to_string()));
+    }
+
+    #[test]
+    fn test_search_config_modes() {
+        let config = SearchConfig::default();
+
+        assert_eq!(config.mode, "hybrid");
+        assert_eq!(config.fts_weight, 0.5);
+
+        // Test that weights are reasonable
+        assert!(config.fts_weight >= 0.0);
+        assert!(config.fts_weight <= 1.0);
+        assert!(config.min_score >= 0.0);
+        assert!(config.min_score <= 1.0);
+    }
+
+    #[test]
+    fn test_performance_config_workers() {
+        let config = PerformanceConfig::default();
+
+        // Should be at least 1 worker
+        assert!(config.max_workers >= 1);
+        assert!(config.parallel_enabled);
+        assert!(config.query_cache_enabled);
+        assert!(config.query_cache_size > 0);
+    }
+
+    #[test]
+    fn test_resilience_config() {
+        let config = ResilienceConfig::default();
+
+        assert_eq!(config.max_retries, 3);
+        assert_eq!(config.retry_delay_ms, 500);
+        assert_eq!(config.retry_backoff, 2.0);
+        assert!(config.fallback_chunker_enabled);
+    }
+
+    #[test]
+    fn test_metrics_config() {
+        let config = MetricsConfig::default();
+
+        assert!(config.enabled);
+        assert!(!config.output_file.is_empty());
+    }
+
+    #[test]
+    fn test_logging_config() {
+        let config = LoggingConfig::default();
+
+        assert!(config.enabled);
+        assert_eq!(config.level, "INFO");
+        assert!(!config.json_format);
+    }
+
+    #[test]
+    fn test_config_from_invalid_toml() {
+        let invalid_toml = "this is not valid { toml";
+        let temp_dir = TempDir::new().unwrap();
+        let config_path = temp_dir.path().join("invalid.toml");
+        fs::write(&config_path, invalid_toml).unwrap();
+
+        let result = Config::from_file(&config_path);
+        assert!(result.is_err());
     }
 }

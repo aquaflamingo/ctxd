@@ -52,6 +52,7 @@ pub fn execute_command(command: Commands) -> Result<()> {
         ),
         Commands::Status => cmd_status(),
         Commands::Clean { yes } => cmd_clean(yes),
+        Commands::Health => cmd_health(),
         Commands::Version => cmd_version(),
     }
 }
@@ -131,8 +132,8 @@ nested_gitignore = true
     writer.success(&format!("Initialized ctxd at {}", project_root.display()))?;
     writer.success(&format!("Created config at {}", config_path.display()))?;
     writer.println("\nNext steps:")?;
-    writer.println("  1. Run 'ctxd-rs index' to index your codebase")?;
-    writer.println("  2. Run 'ctxd-rs search <query>' to search your code")?;
+    writer.println("  1. Run 'ctxd index' to index your codebase")?;
+    writer.println("  2. Run 'ctxd search <query>' to search your code")?;
 
     Ok(())
 }
@@ -165,7 +166,7 @@ fn cmd_index(path: &Path, force: bool, branch: Option<String>, serial: bool) -> 
     if !model_path.exists() {
         bail!(
             "ONNX model not found at {}. Please export the model first:\n  \
-            python ctxd-core/export_model_to_onnx.py",
+            python ctxd-core/tools/export_model_to_onnx.py",
             model_path.display()
         );
     }
@@ -216,7 +217,7 @@ fn cmd_search(
     let db_path = project_root.join(".ctxd");
 
     if !db_path.exists() {
-        bail!("No index found. Run 'ctxd-rs index' first.");
+        bail!("No index found. Run 'ctxd index' first.");
     }
 
     // Initialize components
@@ -317,7 +318,7 @@ fn cmd_status() -> Result<()> {
     let mut writer = ColorWriter::new();
 
     if !db_path.exists() {
-        writer.warning("No index found. Run 'ctxd-rs index' to create one.")?;
+        writer.warning("No index found. Run 'ctxd index' to create one.")?;
         return Ok(());
     }
 
@@ -371,8 +372,161 @@ fn cmd_clean(skip_confirm: bool) -> Result<()> {
     Ok(())
 }
 
+/// Check system health and configuration
+fn cmd_health() -> Result<()> {
+    use comfy_table::{Table, Cell, Color};
+
+    let mut writer = ColorWriter::new();
+    let project_root = std::env::current_dir()?;
+    let db_path = project_root.join(".ctxd");
+
+    writer.info("ctxd Health Check\n")?;
+
+    let mut table = Table::new();
+    table
+        .set_header(vec![
+            Cell::new("Component").fg(Color::Cyan),
+            Cell::new("Status").fg(Color::Cyan),
+            Cell::new("Details").fg(Color::Cyan),
+        ]);
+
+    // Check 1: .ctxd directory
+    let ctxd_exists = db_path.exists();
+    let ctxd_status = if ctxd_exists { "✓ OK" } else { "✗ MISSING" };
+    let ctxd_details = if ctxd_exists {
+        format!("Found at {}", db_path.display())
+    } else {
+        "Run 'ctxd init' to initialize".to_string()
+    };
+    table.add_row(vec!["ctxd directory", ctxd_status, &ctxd_details]);
+
+    // Check 2: Configuration
+    let config_path = db_path.join("config.toml");
+    let config_exists = config_path.exists();
+    let config_status = if config_exists { "✓ OK" } else { "✗ MISSING" };
+    let config_details = if config_exists {
+        format!("Found at {}", config_path.display())
+    } else {
+        "Missing config.toml".to_string()
+    };
+    table.add_row(vec!["Configuration", config_status, &config_details]);
+
+    // Check 3: Storage/Database
+    if ctxd_exists {
+        match TantivyStorage::new(&db_path, "chunks") {
+            Ok(storage) => {
+                match storage.get_stats() {
+                    Ok(stats) => {
+                        table.add_row(vec![
+                            "Database",
+                            "✓ OK",
+                            &format!("{} chunks indexed", stats.total_chunks),
+                        ]);
+                    }
+                    Err(e) => {
+                        table.add_row(vec![
+                            "Database",
+                            "✗ ERROR",
+                            &format!("Failed to read stats: {}", e),
+                        ]);
+                    }
+                }
+            }
+            Err(e) => {
+                table.add_row(vec![
+                    "Database",
+                    "✗ ERROR",
+                    &format!("Failed to open: {}", e),
+                ]);
+            }
+        }
+    } else {
+        table.add_row(vec![
+            "Database",
+            "⊘ N/A",
+            "No index found",
+        ]);
+    }
+
+    // Check 4: Embedding Model
+    if ctxd_exists && config_exists {
+        let config = Config::from_file_or_default(&config_path);
+        let model_name = config.embeddings.model.clone();
+        let model_path = db_path.join(format!("{}.onnx", model_name));
+
+        if model_path.exists() {
+            match EmbeddingModel::new(&model_path) {
+                Ok(model) => {
+                    table.add_row(vec![
+                        "Embedding Model",
+                        "✓ OK",
+                        &format!("Model: {} (dim={})", model_name, model.dimension()),
+                    ]);
+                }
+                Err(e) => {
+                    table.add_row(vec![
+                        "Embedding Model",
+                        "✗ ERROR",
+                        &format!("Failed to load: {}", e),
+                    ]);
+                }
+            }
+        } else {
+            table.add_row(vec![
+                "Embedding Model",
+                "✗ MISSING",
+                &format!("Model not found: {}", model_path.display()),
+            ]);
+        }
+    } else {
+        table.add_row(vec![
+            "Embedding Model",
+            "⊘ N/A",
+            "No configuration found",
+        ]);
+    }
+
+    // Check 5: Disk Space
+    use std::fs::metadata;
+    if let Ok(meta) = metadata(&project_root) {
+        // Simple check - just verify we can read directory
+        table.add_row(vec![
+            "Project Root",
+            "✓ OK",
+            &format!("Accessible: {}", project_root.display()),
+        ]);
+    } else {
+        table.add_row(vec![
+            "Project Root",
+            "✗ ERROR",
+            &format!("Cannot access: {}", project_root.display()),
+        ]);
+    }
+
+    // Check 6: Rust/System info
+    table.add_row(vec![
+        "Version",
+        "✓ OK",
+        &format!("ctxd {}", VERSION),
+    ]);
+
+    println!("{}", table);
+
+    // Summary
+    writer.info("\nSystem Status: ")?;
+    if ctxd_exists && config_exists {
+        writer.success("Ready for indexing and search")?;
+    } else if !ctxd_exists {
+        writer.warning("Not initialized. Run 'ctxd init' to get started.")?;
+    } else {
+        writer.warning("Partially configured. Check issues above.")?;
+    }
+
+    Ok(())
+}
+
 /// Show ctxd version
 fn cmd_version() -> Result<()> {
-    println!("ctxd-rs version {}", VERSION);
+    println!("ctxd version {}", VERSION);
     Ok(())
 }

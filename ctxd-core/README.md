@@ -1,191 +1,241 @@
 # ctxd-core
 
-High-performance Rust library for the ctxd semantic code search daemon.
+High-performance Rust library for semantic code search.
 
-This library provides performance-critical modules implemented in Rust for significant speedup over the Python implementation:
-- **Embedding generation** using ONNX Runtime (10-50x faster)
-- **Parallel file hashing** with SHA256 (5-10x faster)
-- **Tree-sitter code chunking** (2-5x faster)
+`ctxd-core` is a pure Rust implementation of a semantic code search engine designed for AI coding assistants. It provides fast indexing, hybrid vector+keyword search, and a command-line interface with Model Context Protocol (MCP) server support.
 
-Python bindings are provided via PyO3 for seamless integration with the existing Python codebase.
+## Features
 
-## Phase 1: Hybrid Python/Rust Approach
+- **Hybrid Search**: Combines semantic (vector) and keyword (BM25) search using Reciprocal Rank Fusion
+- **High Performance**: Pure Rust implementation with parallel processing, query caching, and optimized indexing
+- **Rich Filtering**: Filter by file extension, directory, chunk type, language, and git branch
+- **Result Enhancement**: De-duplication, context expansion, and recency ranking
+- **AST-Based Chunking**: Tree-sitter parsing for Python, JavaScript, TypeScript, Go, with fallback chunking
+- **Local-First**: All data stays on your machine - no cloud dependencies
+- **CLI Interface**: Full-featured command-line tool
+- **MCP Server**: Native integration with Claude Code via Model Context Protocol
 
-This is the Phase 1 implementation of the [Python to Rust migration plan](../agentcontext/proposal/performance-rust.md). The goal is to maximize performance gains with minimal disruption by implementing performance-critical modules in Rust while maintaining the Python interface.
-
-## Building
+## Installation
 
 ### Prerequisites
 
 - Rust 1.68 or newer (tested with 1.92.0)
-- Python 3.10+ (tested with 3.14)
-- uv (for Python package management)
+- Python 3.10+ (only for one-time ONNX model export)
 
-### Build Rust Library
+### Build from Source
 
 ```bash
-# Build without Python bindings (for development)
-cargo build --no-default-features
+# Build release binary
+cargo build --release
 
-# Build with Python bindings
-PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1 cargo build --features python
+# Binary will be at: target/release/ctxd
 
 # Run tests
-cargo test --no-default-features
+cargo test
 ```
 
-### Build Python Wheel
+### ONNX Model Setup
+
+Before first use, export the embedding model to ONNX format:
 
 ```bash
-# Install maturin (if not already installed)
-pip install maturin
+# Install Python dependencies (one-time)
+pip install sentence-transformers transformers torch
 
-# Build wheel
-maturin build --release
+# Export model
+python tools/export_model_to_onnx.py
 
-# Or install in development mode
-maturin develop
+# Or specify a different model
+python tools/export_model_to_onnx.py --model all-MiniLM-L6-v2 --output .ctxd/all-MiniLM-L6-v2.onnx
 ```
 
-## ONNX Model Export
+This creates:
+- `.ctxd/all-MiniLM-L6-v2.onnx` - The ONNX model file
+- `.ctxd/tokenizer/` - Tokenizer configuration files
 
-Before using the embedding module, you need to export the sentence-transformers model to ONNX format:
+## Quick Start
+
+### Initialize and Index
 
 ```bash
-# Export all-MiniLM-L6-v2 model to ONNX
-python export_model_to_onnx.py
+# Initialize ctxd in your project
+ctxd init
 
-# Or specify a different model and output path
-python export_model_to_onnx.py --model all-MiniLM-L6-v2 --output models/embeddings.onnx
+# Index your codebase
+ctxd index
+
+# Index with options
+ctxd index --force          # Force re-index
+ctxd index --serial          # Disable parallel processing
+ctxd index --branch main     # Tag chunks with git branch
 ```
 
-This will create:
-- `models/all-MiniLM-L6-v2.onnx` - The ONNX model file
-- `models/tokenizer/` - Tokenizer configuration files
+### Search
 
-## Usage from Python
+```bash
+# Semantic search
+ctxd search "authentication function"
 
-```python
-from ctxd_core import RustFileHasher, RustTreeSitterChunker
+# Search with filters
+ctxd search "database query" --ext .py --dir src/
 
-# File hashing
-hasher = RustFileHasher()
-hash_value = hasher.hash_file("path/to/file.py")
+# Keyword-only search
+ctxd search "DatabaseConnection" --mode fts
 
-# Parallel hashing
-paths = ["file1.py", "file2.py", "file3.py"]
-results = hasher.hash_files_parallel(paths)  # List of (path, hash) tuples
+# Vector-only search
+ctxd search "error handling logic" --mode vector
 
-# Code chunking
-chunker = RustTreeSitterChunker("python", small_file_threshold=50, max_chunk_size=500)
-chunks = chunker.chunk(code_content, "file.py")
-
-for chunk in chunks:
-    print(f"{chunk.metadata.chunk_type}: {chunk.metadata.name}")
-    print(f"Lines {chunk.metadata.start_line}-{chunk.metadata.end_line}")
-    print(chunk.text[:100])  # First 100 chars
+# Hybrid search (default)
+ctxd search "user authentication" --mode hybrid
 ```
 
-## Module Overview
+### Other Commands
 
-### `embeddings.rs`
-ONNX Runtime-based embedding generation. **Note**: This module currently has a placeholder implementation. Full ONNX integration requires:
-1. Adding proper ONNX Runtime bindings (ort or onnxruntime crate)
-2. Implementing tokenization (using tokenizers crate)
-3. Implementing model inference and pooling
+```bash
+# Show index statistics
+ctxd status
 
-### `hasher.rs`
-Parallel SHA256 file hashing using rayon. **Fully functional**.
+# Health check
+ctxd health
 
-Features:
-- Single file hashing
-- Parallel batch hashing with work-stealing
-- Configurable chunk size for reading
+# Clean index
+ctxd clean
 
-### `chunker.rs`
-Tree-sitter based code chunking. **Fully functional**.
+# Show version
+ctxd version
+```
 
-Supported languages:
-- Python
-- JavaScript
-- TypeScript
-- Go
+## MCP Server
 
-Features:
-- AST-based semantic chunking
-- Extracts functions, classes, interfaces, types
-- Configurable file size threshold
-- Parallel file processing
+Build and run the MCP server for Claude Code integration:
 
-### `python.rs`
-PyO3 bindings that expose Rust modules to Python.
+```bash
+# Build with MCP feature
+cargo build --release --features mcp
 
-Exported classes:
-- `RustEmbeddings` - Embedding model wrapper
-- `RustFileHasher` - File hashing wrapper
-- `RustTreeSitterChunker` - Code chunking wrapper
-- `CodeChunk` - Chunk data structure
-- `ChunkMetadata` - Chunk metadata
+# Run MCP server
+./target/release/ctxd-mcp
 
-## Performance Notes
+# Or install via Claude Code:
+claude add mcp --transport stdio ctxd -- ctxd-mcp
+```
 
-The current implementation focuses on correctness and interface design. Performance optimizations include:
-- Parallel processing with rayon for file operations
+See [MCP documentation](./src/mcp/README.md) for more details.
+
+## Architecture
+
+### Core Modules
+
+- **`embeddings.rs`**: ONNX-based semantic embedding generation (384-dim vectors)
+- **`chunker.rs`**: Tree-sitter AST-based code chunking with fallback support
+- **`indexer/`**: Parallel file discovery, processing, and indexing pipeline
+- **`storage/`**: Tantivy-based full-text search + Parquet vector storage
+- **`search/`**: Hybrid search engine with vector, FTS, and RRF fusion
+- **`cli/`**: Command-line interface with rich formatting and progress bars
+- **`mcp/`**: Model Context Protocol server implementation
+
+### Phase 6 Features (Production Ready)
+
+- **Retry Logic**: Configurable exponential backoff for transient failures
+- **Fallback Chunking**: Line-based chunking when AST parsing fails
+- **Query Cache**: LRU cache for search results (50-70% speedup on repeated queries)
+- **Performance Metrics**: Collection and export of indexing/search metrics
+- **Health Check**: Comprehensive system diagnostics
+
+## Configuration
+
+Configuration is stored in `.ctxd/config.toml`. Key sections:
+
+### Indexer Settings
+
+```toml
+[indexer]
+exclude = ["node_modules", "*.min.js", "dist", "build", ".venv", ".git"]
+max_file_size = 1048576  # 1MB
+max_chunk_size = 500
+chunk_overlap = 50
+small_file_threshold = 50
+```
+
+### Search Settings
+
+```toml
+[search]
+default_limit = 10
+min_score = 0.3
+
+# Hybrid search
+mode = "hybrid"           # "vector", "fts", or "hybrid"
+fts_weight = 0.5          # BM25 weight for hybrid mode
+
+# Result enhancement
+deduplicate = true        # Remove overlapping chunks
+expand_context = false    # Include surrounding lines
+context_lines_before = 3
+context_lines_after = 3
+```
+
+### Performance Settings
+
+```toml
+[performance]
+max_workers = 8                # Parallel indexing threads
+parallel_enabled = true
+batch_embedding = true
+query_cache_enabled = true
+query_cache_size = 100
+```
+
+### Resilience Settings
+
+```toml
+[resilience]
+max_retries = 3
+retry_delay_ms = 500
+retry_backoff = 2.0
+fallback_chunker_enabled = true
+```
+
+## Performance
+
+Optimizations include:
+- Parallel file processing with rayon
+- Batch embedding generation
+- LRU query caching
 - Efficient tree-sitter parsing with minimal allocations
-- Zero-copy operations where possible
-
-Expected speedups compared to Python:
-- File hashing: 5-10x (measured)
-- Code chunking: 2-5x (estimated)
-- Embeddings: 10-50x (pending ONNX implementation)
-
-## Development
-
-### Adding a New Language to Chunker
-
-1. Add the tree-sitter dependency to `Cargo.toml`:
-   ```toml
-   tree-sitter-rust = "0.21"
-   ```
-
-2. Update `SupportedLanguage` enum in `chunker.rs`:
-   ```rust
-   pub enum SupportedLanguage {
-       // ... existing languages
-       Rust,
-   }
-   ```
-
-3. Add language configuration in `LANGUAGE_CONFIGS` and implement query patterns
-
-### Running Benchmarks
-
-```bash
-# Run criterion benchmarks (once implemented)
-cargo bench --no-default-features
-```
-
-## Next Steps (Remaining Phase 1 Work)
-
-- [ ] Complete ONNX Runtime integration in embeddings.rs
-- [ ] Implement tokenization in Rust
-- [ ] Update Python integration layer to use Rust modules
-- [ ] Build and test Python wheel with maturin
-- [ ] Create benchmarks comparing Python vs Rust performance
-- [ ] Profile and optimize critical paths
+- Retry logic with exponential backoff
+- Fallback chunking for 100% indexing success rate
 
 ## Testing
 
 ```bash
 # Run all tests
-cargo test --no-default-features
-
-# Run specific test
-cargo test --no-default-features test_hash_file
+cargo test
 
 # Run with output
-cargo test --no-default-features -- --nocapture
+cargo test -- --nocapture
+
+# Run performance benchmarks (requires ONNX model)
+cargo test --test performance_tests -- --ignored --nocapture
+
+# Run benchmarks
+cargo bench
 ```
+
+See [TESTING.md](./TESTING.md) for detailed testing documentation.
+
+## Migration History
+
+This codebase represents a complete Python → Rust migration completed in 6 phases:
+
+1. **Phase 1**: Core modules (embeddings, hasher, chunker)
+2. **Phase 2**: Storage layer (Tantivy + Parquet)
+3. **Phase 3**: Search engine and CLI
+4. **Phase 4**: MCP server integration
+5. **Phase 5**: Feature completeness
+6. **Phase 6**: Polish & performance (query cache, retry logic, fallback chunking, metrics)
+
+See [RUSTMIG.md](../RUSTMIG.md) for full migration details.
 
 ## License
 

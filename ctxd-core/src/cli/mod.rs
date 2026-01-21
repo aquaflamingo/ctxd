@@ -1,4 +1,4 @@
-//! Command-line interface for ctxd-rs
+//! Command-line interface for ctxd
 //!
 //! Provides all CLI commands and argument parsing.
 

@@ -12,6 +12,10 @@ pub mod tantivy_store;
 // Re-export the recommended storage implementation
 pub use tantivy_store::TantivyStorage;
 
+// Re-export test utilities
+#[cfg(test)]
+pub use tests::MockStorage;
+
 use crate::models::{CodeChunk, IndexStats};
 use crate::error::CtxdResult;
 
@@ -90,8 +94,14 @@ mod tests {
     use crate::models::CodeChunk;
 
     // Mock implementation for testing
-    struct MockStorage {
-        chunks: Vec<CodeChunk>,
+    pub struct MockStorage {
+        pub chunks: Vec<CodeChunk>,
+    }
+
+    impl MockStorage {
+        pub fn new() -> Self {
+            Self { chunks: Vec::new() }
+        }
     }
 
     impl VectorStorage for MockStorage {
@@ -148,7 +158,7 @@ mod tests {
 
     #[test]
     fn test_mock_storage() {
-        let mut storage = MockStorage { chunks: Vec::new() };
+        let mut storage = MockStorage::new();
 
         let chunk = CodeChunk {
             vector: vec![0.1; 384],

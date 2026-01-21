@@ -5,7 +5,7 @@ edition = "2021"
 
 [lib]
 name = "ctxd_core"
-crate-type = ["cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [dependencies]
 # ONNX Runtime for embeddings
@@ -27,12 +27,10 @@ sha2 = "0.10"
 # Parallel processing
 rayon = "1.10"
 
-# PyO3 for Python bindings
-pyo3 = { version = "0.22", features = ["extension-module"], optional = true }
-
 # Additional utilities
 anyhow = "1.0"
 thiserror = "1.0"
+regex = "1.10"
 
 # NEW Phase 2-3 dependencies
 # Using Tantivy for FTS + custom vector storage instead of LanceDB due to dependency conflicts
@@ -59,17 +57,29 @@ comfy-table = "7.1"                # Tables
 syntect = "5.2"                    # Syntax highlighting
 env_logger = "0.11"                # Debug logging
 
+# Phase 4: MCP server dependencies
+rmcp = { version = "0.8.0", features = ["server"], optional = true }
+tokio = { version = "1", features = ["full", "io-std", "sync"], optional = true }
+schemars = { version = "0.8", optional = true }
+tracing = { version = "0.1", optional = true }
+tracing-subscriber = { version = "0.3", features = ["env-filter"], optional = true }
+
 [dev-dependencies]
 criterion = "0.5"
 tempfile = "3.8"
 
 [features]
 default = []                       # Pure Rust binary by default
-python = ["dep:pyo3"]              # Enable Python bindings separately
+mcp = ["dep:rmcp", "dep:tokio", "dep:schemars", "dep:tracing", "dep:tracing-subscriber"]  # Enable MCP server
 
 [[bin]]
-name = "ctxd-rs"
+name = "ctxd"
 path = "src/main.rs"
+
+[[bin]]
+name = "ctxd-mcp"
+path = "src/bin/mcp_server.rs"
+required-features = ["mcp"]
 
 [[bench]]
 name = "benchmarks"

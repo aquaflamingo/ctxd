@@ -63,7 +63,7 @@ impl EmbeddingModel {
             // If tokenizer file doesn't exist, create a simple one
             // In production, this should always be provided
             return Err(anyhow::anyhow!(
-                "Tokenizer not found at {:?}. Please run export_model_to_onnx.py first",
+                "Tokenizer not found at {:?}. Please run tools/export_model_to_onnx.py first",
                 tokenizer_path
             ));
         };

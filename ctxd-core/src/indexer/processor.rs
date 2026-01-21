@@ -158,17 +158,28 @@ impl FileProcessor {
         // Get language name for storage
         let language_name = get_language_name(file_path);
 
-        // Step 6: Generate embeddings for all chunks
+        // Step 6: Generate embeddings for all chunks (with retry logic)
         let texts: Vec<String> = chunks.iter().map(|c| c.text.clone()).collect();
         let text_refs: Vec<&str> = texts.iter().map(|s| s.as_str()).collect();
 
         let embeddings = {
-            let emb = self.embeddings.lock().unwrap();
-            match emb.embed_batch(&text_refs) {
+            use crate::retry::{retry_with_backoff, RetryConfig};
+
+            let retry_config = RetryConfig::default();
+            let emb_lock = Arc::clone(&self.embeddings);
+
+            // Retry embedding generation on transient failures
+            let result = retry_with_backoff(retry_config, || {
+                let emb = emb_lock.lock().unwrap();
+                emb.embed_batch(&text_refs)
+                    .map_err(|e| format!("Embedding error: {}", e))
+            });
+
+            match result {
                 Ok(e) => e,
                 Err(e) => {
                     return FileProcessingResult::Failed {
-                        error: format!("Failed to generate embeddings: {}", e),
+                        error: format!("Failed to generate embeddings after retries: {}", e),
                     };
                 }
             }

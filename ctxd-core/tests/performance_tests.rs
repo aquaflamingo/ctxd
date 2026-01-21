@@ -1,4 +1,4 @@
-//! Performance tests for ctxd-rs
+//! Performance tests for ctxd
 //!
 //! These tests verify that the Rust implementation meets performance targets:
 //! - Indexing ≥5x faster than Python
@@ -91,7 +91,7 @@ fn get_test_model_path() -> Option<std::path::PathBuf> {
 fn bench_indexing_small_codebase() -> Result<()> {
     let Some(model_path) = get_test_model_path() else {
         println!("⚠️  Skipping benchmark - ONNX model not found");
-        println!("   Export model with: python ctxd-core/export_model_to_onnx.py");
+        println!("   Export model with: python ctxd-core/tools/export_model_to_onnx.py");
         return Ok(());
     };
 

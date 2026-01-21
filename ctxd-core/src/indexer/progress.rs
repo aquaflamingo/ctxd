@@ -1,19 +1,15 @@
 //! Progress reporting for indexing operations
-//!
-//! Provides callback-based progress reporting with Python integration via PyO3.
 
 use std::time::{Instant, Duration};
 use std::sync::{Arc, Mutex};
 
 /// Progress reporter for indexing operations
 ///
-/// Tracks indexing progress and provides callbacks for progress updates.
+/// Tracks indexing progress and provides basic progress tracking.
 pub struct ProgressReporter {
     total_files: usize,
     processed_files: Arc<Mutex<usize>>,
     start_time: Instant,
-    #[cfg(feature = "python")]
-    callback: Option<pyo3::PyObject>,
 }
 
 impl ProgressReporter {
@@ -26,23 +22,7 @@ impl ProgressReporter {
             total_files,
             processed_files: Arc::new(Mutex::new(0)),
             start_time: Instant::now(),
-            #[cfg(feature = "python")]
-            callback: None,
         }
-    }
-
-    /// Set the Python callback function
-    ///
-    /// The callback will be called with a dictionary containing:
-    /// - `filename`: The file being processed
-    /// - `current`: Number of files processed
-    /// - `total`: Total number of files
-    /// - `percentage`: Progress percentage (0-100)
-    /// - `elapsed_seconds`: Time elapsed since start
-    /// - `eta_seconds`: Estimated time remaining (optional)
-    #[cfg(feature = "python")]
-    pub fn set_callback(&mut self, callback: pyo3::PyObject) {
-        self.callback = Some(callback);
     }
 
     /// Update progress with a processed file
@@ -53,78 +33,18 @@ impl ProgressReporter {
         let mut processed = self.processed_files.lock().unwrap();
         *processed += 1;
         let current = *processed;
-        drop(processed); // Release lock before callback
+        drop(processed); // Release lock
 
-        self.report_progress(filename, current);
-    }
-
-    /// Report progress via callback (if configured)
-    fn report_progress(&self, filename: String, current: usize) {
-        let elapsed = self.start_time.elapsed();
-        let percentage = if self.total_files > 0 {
+        // Calculate progress metrics
+        let _elapsed = self.start_time.elapsed();
+        let _percentage = if self.total_files > 0 {
             (current as f64 / self.total_files as f64) * 100.0
         } else {
             0.0
         };
 
-        // Calculate ETA
-        let eta = if current > 0 && current < self.total_files {
-            let avg_time_per_file = elapsed.as_secs_f64() / current as f64;
-            let remaining_files = self.total_files - current;
-            Some(Duration::from_secs_f64(avg_time_per_file * remaining_files as f64))
-        } else {
-            None
-        };
-
-        #[cfg(feature = "python")]
-        {
-            if let Some(ref callback) = self.callback {
-                self.call_python_callback(callback, filename, current, percentage, elapsed, eta);
-            }
-        }
-
-        // If no callback, just log (or do nothing in release builds)
-        #[cfg(not(feature = "python"))]
-        {
-            let _ = (filename, current, percentage, elapsed, eta); // Silence unused warnings
-        }
-    }
-
-    /// Call the Python callback with progress data
-    #[cfg(feature = "python")]
-    fn call_python_callback(
-        &self,
-        callback: &pyo3::PyObject,
-        filename: String,
-        current: usize,
-        percentage: f64,
-        elapsed: Duration,
-        eta: Option<Duration>,
-    ) {
-        use pyo3::prelude::*;
-        use pyo3::types::PyDict;
-
-        let result = Python::with_gil(|py| -> PyResult<()> {
-            let dict = PyDict::new_bound(py);
-
-            dict.set_item("filename", filename)?;
-            dict.set_item("current", current)?;
-            dict.set_item("total", self.total_files)?;
-            dict.set_item("percentage", percentage)?;
-            dict.set_item("elapsed_seconds", elapsed.as_secs_f64())?;
-
-            if let Some(eta_duration) = eta {
-                dict.set_item("eta_seconds", eta_duration.as_secs_f64())?;
-            }
-
-            callback.call1(py, (dict,))?;
-            Ok(())
-        });
-
-        // Handle errors gracefully - don't crash indexing if callback fails
-        if let Err(e) = result {
-            eprintln!("Warning: Progress callback failed: {}", e);
-        }
+        // Suppress unused warnings
+        let _ = (filename, _elapsed, _percentage);
     }
 
     /// Get the current progress count

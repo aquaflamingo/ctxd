@@ -1,0 +1,39 @@
+# Cross-compilation configuration for ctxd
+
+[target.x86_64-unknown-linux-gnu]
+linker = "x86_64-linux-gnu-gcc"
+
+[target.x86_64-unknown-linux-musl]
+linker = "x86_64-linux-musl-gcc"
+
+[target.aarch64-unknown-linux-gnu]
+linker = "aarch64-linux-gnu-gcc"
+
+[target.x86_64-pc-windows-gnu]
+linker = "x86_64-w64-mingw32-gcc"
+
+[target.x86_64-apple-darwin]
+# macOS x86_64 - native compilation on macOS or cross-compilation
+
+[target.aarch64-apple-darwin]
+# macOS ARM64 - native compilation on Apple Silicon
+
+# Build settings
+[build]
+# Use all available CPU cores for parallel builds
+jobs = -1
+
+# Profile for optimized release builds
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+
+# Profile for smaller binaries (if needed)
+[profile.release-small]
+inherits = "release"
+opt-level = "z"
+strip = true
+lto = true
+codegen-units = 1
