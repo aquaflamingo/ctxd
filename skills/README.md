@@ -11,7 +11,6 @@ This directory contains skill templates that teach Claude Code agents how to eff
 **Purpose:** Teaches Claude agents how to use ctxd MCP tools for semantic code search, codebase exploration, and understanding.
 
 **What it teaches:**
-
 - When to use ctxd vs other tools (Grep, Glob, Read)
 - How to formulate effective semantic queries
 - Search strategies and progressive refinement
@@ -65,7 +64,6 @@ Using the ctxd-search skill, find all authentication-related code in this projec
 Before using the ctxd-search skill, ensure:
 
 1. **ctxd is installed:**
-
    ```bash
    pip install ctxd
    # or
@@ -73,17 +71,22 @@ Before using the ctxd-search skill, ensure:
    ```
 
 2. **Your project is indexed:**
-
    ```bash
    cd /path/to/your/project
    ctxd init
    ctxd index
    ```
 
-3. **MCP is configured**
-
-   ```bash
-   claude add mcp --transport stdio ctxd -- ctxd-mcp
+3. **MCP is configured** (in `~/.config/claude-code/settings.json`):
+   ```json
+   {
+     "mcpServers": {
+       "ctxd": {
+         "command": "ctxd-mcp",
+         "args": ["--project-root", "/absolute/path/to/project"]
+       }
+     }
+   }
    ```
 
 4. **Claude Code is restarted** after MCP configuration
@@ -103,7 +106,6 @@ Claude should recognize the `mcp__ctxd_ctx_search`, `mcp__ctxd_ctx_status`, and 
 Once the skill is loaded, Claude will automatically know how to use ctxd effectively:
 
 **Example 1: Finding Code**
-
 ```
 User: Where is the authentication logic?
 
@@ -114,7 +116,6 @@ Found authentication in src/auth/login.py:23-45...
 ```
 
 **Example 2: Understanding Architecture**
-
 ```
 User: Explain how the database layer works
 
@@ -128,7 +129,6 @@ The database layer is organized as follows:
 ```
 
 **Example 3: Debugging**
-
 ```
 User: There's a bug in payment processing, help me find the code
 
@@ -146,19 +146,16 @@ Would you like me to analyze these for potential issues?
 You can customize `ctxd-search.md` for your team's needs:
 
 1. **Add project-specific patterns:**
-
    ```markdown
    ### Our Project Structure
 
    In this project:
-
    - API routes are in `src/routes/`
    - Business logic is in `src/services/`
    - Always search both when investigating features
    ```
 
 2. **Add team conventions:**
-
    ```markdown
    ### Team Conventions
 
@@ -168,7 +165,6 @@ You can customize `ctxd-search.md` for your team's needs:
    ```
 
 3. **Add common queries:**
-
    ```markdown
    ### Common Searches for This Project
 
@@ -202,7 +198,6 @@ git commit -m "Add ctxd-search skill for Claude Code"
    - Include in developer environment setup script
 
 3. **Create setup script:**
-
    ```bash
    #!/bin/bash
    # setup-claude.sh
@@ -222,7 +217,6 @@ git commit -m "Add ctxd-search skill for Claude Code"
 **Problem:** Claude uses Grep instead of ctxd for semantic searches
 
 **Solution:**
-
 1. Verify skill is in `.claude/instructions/`
 2. Check that MCP tools are available (ask "what tools do you have?")
 3. Explicitly mention: "Use ctxd to search for..."
@@ -232,7 +226,6 @@ git commit -m "Add ctxd-search skill for Claude Code"
 **Problem:** Error: "ctxd tools not available"
 
 **Solution:**
-
 1. Check MCP configuration in settings.json
 2. Verify `ctxd-mcp` is in PATH: `which ctxd-mcp`
 3. Restart Claude Code completely
@@ -243,7 +236,6 @@ git commit -m "Add ctxd-search skill for Claude Code"
 **Problem:** Claude doesn't seem aware of skill instructions
 
 **Solution:**
-
 1. Verify file is in `.claude/instructions/` directory
 2. Check file has `.md` extension
 3. Restart Claude Code or start new conversation
